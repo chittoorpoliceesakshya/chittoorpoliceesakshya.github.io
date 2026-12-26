@@ -1,1 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chittoor District Police - eSakshya Reports</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f4f5f9;color:#17202e}
+header{background:#14284b;color:#fff;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header small{letter-spacing:2px;color:#b9c4da}
+h1{font-size:20px;margin:4px 0 0}
+header .r{display:flex;gap:12px;align-items:center}
+input,button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid #c5ccd8}
+button{cursor:pointer}
+.admin{background:none;color:#fff;border-color:#8796b5}
+.primary{background:#1f5fbf;color:#fff;border:0;float:right}
+main{max-width:1240px;margin:24px auto;padding:0 16px}
+dialog{border:0;border-radius:10px;width:min(520px,92vw);padding:20px}
+dialog::backdrop{background:rgba(10,20,40,.6)}
+label{display:block;margin:12px 0;color:#4b566b}
+label input{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+.file{border:1px dashed #c5ccd8;border-radius:8px;padding:12px;font-weight:600}
+.x{float:right;border:0;background:none}
+#msg{color:#b3261e}
+.box{background:#fff;border:1px solid #d5dae3;border-radius:8px;padding:12px;margin-bottom:20px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{border:1px solid #9aa5b8;padding:6px 8px}
+tr:first-child td{background:#fff2cc;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>CHITTOOR DISTRICT POLICE</small>
+    <h1>ESAKSHYA REPORTS</h1>
+  </div>
+  <div class="r">
+    <label style="color:#fff;margin:0;display:flex;gap:8px;align-items:center">As on <input type="date" id="asOn" style="display:inline;width:auto;margin:0"></label>
+    <button class="admin" id="adminBtn">Admin</button>
+  </div>
+</header>
 
+<main id="reports"><p>Click Admin to log in and upload the two Excel files.</p></main>
+
+<dialog id="login">
+  <button class="x" id="closeBtn" aria-label="Close">✕</button>
+  <h2>Login</h2>
+  <label>User name <input id="user" autocomplete="username"></label>
+  <label>Password <input id="pass" type="password" autocomplete="current-password"></label>
+  <p><b>Users must upload all two Excel files to log in</b>: No. of FIRs registered in CCTNS and SIDs Pending for Linking. Login is not accepted without them.</p>
+  <label class="file">No. of FIRs registered in CCTNS total count excel file
+    <input type="file" id="f1" accept=".xlsx,.xls,.csv"></label>
+  <label class="file">SIDs Pending for Linking total count excel file
+    <input type="file" id="f2" accept=".xlsx,.xls,.csv"></label>
+  <p id="msg" role="alert"></p>
+  <button class="primary" id="go">Upload &amp; Login</button>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const d = new Date();
+$('asOn').value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+$('adminBtn').onclick = () => $('login').showModal();
+$('closeBtn').onclick = () => $('login').close();
+
+async function readExcel(file, title) {
+  const wb = XLSX.read(await file.arrayBuffer());
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: '', raw: false});
+  const box = document.createElement('section');
+  box.className = 'box';
+  const h = document.createElement('h3');
+  h.textContent = title;
+  const table = document.createElement('table');
+  rows.forEach(r => {
+    const tr = table.insertRow();
+    r.forEach(c => tr.insertCell().textContent = c);
+  });
+  box.append(h, table);
+  return box;
+}
+
+$('go').onclick = async () => {
+  const a = $('f1').files[0], b = $('f2').files[0];
+  if (!$('user').value.trim() || !$('pass').value) return $('msg').textContent = 'Enter user name and password.';
+  if (!a || !b) return $('msg').textContent = 'Choose both Excel files.';
+  try {
+    const boxes = [
+      await readExcel(a, 'No. of FIRs registered in CCTNS'),
+      await readExcel(b, 'SIDs Pending for Linking')
+    ];
+    $('reports').replaceChildren(...boxes);
+    $('msg').textContent = '';
+    $('pass').value = '';
+    $('login').close();
+  } catch (e) {
+    $('msg').textContent = 'Could not read a file. Check that both are valid Excel files.';
+  }
+};
+</script>
+</body>
+</html>
