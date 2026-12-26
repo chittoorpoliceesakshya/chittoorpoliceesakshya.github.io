@@ -27,6 +27,10 @@ label input{display:block;width:100%;box-sizing:border-box;margin-top:4px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 td{border:1px solid #9aa5b8;padding:6px 8px}
 tr:first-child td{background:#fff2cc;font-weight:700}
+.tab[aria-pressed="true"]{background:#14284b;color:#fff}
+.bar{max-width:1240px;margin:20px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:8px}
+.sub button{font-size:13px}.sub [aria-pressed="true"]{background:#dcebf7;font-weight:700}
+h3{text-align:center}
 </style>
 </head>
 <body>
@@ -41,6 +45,11 @@ tr:first-child td{background:#fff2cc;font-weight:700}
   </div>
 </header>
 
+<nav class="bar" id="main">
+  <button class="tab">eSakshya Pending Cases</button>
+  <button class="tab">eSakshya SID Linking Pending FIRs</button>
+</nav>
+<nav class="bar sub" id="sub"></nav>
 <main id="reports"><p>Click Admin to log in and upload the two Excel files.</p></main>
 
 <dialog id="login">
@@ -58,43 +67,151 @@ tr:first-child td{background:#fff2cc;font-weight:700}
 </dialog>
 
 <script>
+// Police stations of each sub-division. Names must match the PS column.
+const SD = {
+  'CTR SD': ['CCS Chittoor UPS','Penumur','Yadamari','Chittoor Traffic UPS','Narsingarayanipet(N.R.Pet)','Chittoor I Town UPS','Puthalapattu UPS','G.D.Nellore UPS','Gudipala','Kanipakam','Thavanampalle','Chittoor Taluk PS','Chittoor II Town UPS','Kallur','Rompicherla','Irala','Mahila UPS, Chittoor'],
+  'NGR SD': ['Palasamudram','S.R.Puram','Vijayapuram','Nagari UPS','K. Nagar','Nindra','Vedurukuppam'],
+  'PLMR & KPM SD': ['Bangarupalem UPS','Gangavaram UPS','Gudipalli','Rallabudugur','Panjani','Ramakuppam','V.Kota UPS','Palamaner UPS','Baireddypalle','Kuppam UPS']
+};
+const NAMES = ['eSakshya Master Data','ABS_FIR_LINK_PEN','eSakshya SIDs Not Generated Cases'];
+Object.keys(SD).forEach(k => NAMES.push(k + '_ABS_FIR_LINK_PEN', k + '_eSakshya_Pending Cases'));
+
 const $ = id => document.getElementById(id);
 const d = new Date();
 $('asOn').value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 $('adminBtn').onclick = () => $('login').showModal();
 $('closeBtn').onclick = () => $('login').close();
 
-async function readExcel(file, title) {
+const key = v => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+const sids = v => String(v).match(/\d{10,}/g) || [];
+let master, linking, main = 0, sub = 0, sub2 = 0;
+const LINK = ['SIDs Linking Pending FIRs', ...Object.keys(SD).map(k => k + ' SIDs PEN LINK FIR')];
+
+function parseLinking(rows) {
+  const h = rows.findIndex(r => r.some(c => key(c) === 'sid') && r.some(c => key(c) === 'policestation'));
+  if (h < 0) throw new Error('The second file needs Police Station and SID column headings.');
+  const ps = rows[h].findIndex(c => key(c) === 'policestation');
+  return {head: rows[h], rows: rows.slice(h + 1).filter(r => String(r[ps]).trim()), ps};
+}
+
+function linkReport(i) {
+  if (!i) return [linking.head, ...linking.rows];
+  const set = new Set(SD[Object.keys(SD)[i - 1]].map(key));
+  const skip = key(linking.head[0]) === 'sno' ? 1 : 0;
+  return [['S.No', ...linking.head.slice(skip)],
+    ...linking.rows.filter(r => set.has(key(r[linking.ps]))).map((r, n) => [n + 1, ...r.slice(skip)])];
+}
+
+async function readExcel(file) {
   const wb = XLSX.read(await file.arrayBuffer());
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: '', raw: false});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  Object.values(ws).forEach(c => { if (c && c.t === 'n' && c.v >= 1e11) c.w = c.v.toFixed(0); });
+  return XLSX.utils.sheet_to_json(ws, {header: 1, defval: '', raw: false, blankrows: false});
+}
+
+function parseMaster(rows) {
+  const h = rows.findIndex(r => r.some(c => key(c) === 'ps') && r.some(c => key(c) === 'firnumber'));
+  if (h < 0) throw new Error('The first file needs PS and FIR Number column headings.');
+  const col = n => {
+    const i = rows[h].findIndex(c => key(c).startsWith(n));
+    if (i < 0) throw new Error('A column is missing in the first file: ' + n);
+    return i;
+  };
+  const ps = col('ps'), sid = col('sidlinked'), ui = col('isunderinvestigation');
+  return {head: rows[h], rows: rows.slice(h + 1).filter(r => String(r[ps]).trim()), ps, sid, ui};
+}
+
+const inSD = (rows, sd) => {
+  const set = new Set(SD[sd].map(key));
+  return rows.filter(r => set.has(key(r[master.ps])));
+};
+
+function abstract(rows) {
+  const map = new Map();
+  rows.forEach(r => {
+    const name = String(r[master.ps]).trim();
+    if (!map.has(name)) map.set(name, [0, 0, 0, 0, 0, 0, 0, 0]);
+    const a = map.get(name), n = sids(r[master.sid]).length;
+    const at = key(r[master.ui]) === 'yes' ? 2 : 5;
+    a[0]++; a[1] += n; a[at]++; a[n ? at + 1 : at + 2]++;
+  });
+  const pct = a => ((a[3] + a[6]) * 100 / a[0]).toFixed(2) + '%';
+  const list = [...map].sort((x, y) => parseFloat(pct(y[1])) - parseFloat(pct(x[1])));
+  const total = [0, 0, 0, 0, 0, 0, 0, 0];
+  list.forEach(([, a]) => a.forEach((v, i) => total[i] += v));
+  const out = [['S.NO','PS NAME','TOTAL FIRS','TOTAL SIDs CREATED','TOTAL UI CASES','UI: FIRS HAVING SID','UI: FIRS NOT HAVING SID','TOTAL DISPOSED CASES','DISPOSED: FIRS HAVING SID','DISPOSED: FIRS NOT HAVING SID','E SAKSHYA COMPLIANCE %']];
+  list.forEach(([name, a], i) => out.push([i + 1, name, ...a, pct(a)]));
+  if (list.length) out.push(['', 'Grand Total', ...total, pct(total)]);
+  return out;
+}
+
+function report(i) {
+  const all = master.rows;
+  const col = n => master.head.findIndex(c => key(c).startsWith(n));
+  const pending = rows => [['S.No.','PS','FIR Number','FIR Date','Act & Sections','eSakshya SID Status','Case Status'],
+    ...rows.filter(r => !sids(r[master.sid]).length).map((r, n) => [n + 1, r[master.ps], r[col('firnumber')], r[col('firdate')], r[col('actsections')], 'Not Created', r[col('casestatus')]])];
+  if (i === 0) return [master.head, ...all];
+  if (i === 1) return abstract(all);
+  if (i === 2) return pending(all);
+  const sd = Object.keys(SD)[Math.floor((i - 3) / 2)];
+  return (i - 3) % 2 ? pending(inSD(all, sd)) : abstract(inSD(all, sd));
+}
+
+function render() {
+  document.querySelectorAll('.tab').forEach((t, n) => t.setAttribute('aria-pressed', n === main));
+  $('sub').replaceChildren(...(main ? LINK : NAMES).map((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.setAttribute('aria-pressed', i === (main ? sub2 : sub));
+    b.onclick = () => { if (main) sub2 = i; else sub = i; render(); };
+    return b;
+  }));
+  if (!master) return;
   const box = document.createElement('section');
   box.className = 'box';
   const h = document.createElement('h3');
-  h.textContent = title;
+  const date = $('asOn').value.split('-').reverse().join('-');
+  const area = ['Chittoor District', 'Chittoor Sub Division', 'Nagari Sub Division', 'Palamaner & Kuppam Sub Division'][sub < 3 ? 0 : Math.floor((sub - 3) / 2) + 1];
+  const zone = ['Chittoor District', 'Chittoor Sub Division', 'Nagari Sub Division', 'Palamaner & Kuppam Sub Division'][sub2];
+  h.textContent = main ? zone + ' eSakshya SIDs Pending for Linking FIRs ' + date : NAMES[sub] + ' (01-07-2024 to ' + date + ') - ' + area;
   const table = document.createElement('table');
-  rows.forEach(r => {
+  (main ? linkReport(sub2) : report(sub)).forEach(r => {
     const tr = table.insertRow();
     r.forEach(c => tr.insertCell().textContent = c);
   });
   box.append(h, table);
-  return box;
+  $('reports').replaceChildren(box);
+}
+document.querySelectorAll('.tab').forEach((t, i) => t.onclick = () => { main = i; render(); });
+$('asOn').onchange = render;
+render();
+
+const USERS = ['1e54e7a72a1f2f49e8f8f8bccfe2d2d1e7ce03842249451044dfe4556c0dc2a6', 'a625281e96dc202536ef3f252f65422b3d11b4ce2e3af7c0750b8cf7ec488e29'];
+async function allowed(user, pass) {
+  const bytes = new TextEncoder().encode(user.trim().toLowerCase() + ':' + pass);
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return USERS.includes([...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
 
 $('go').onclick = async () => {
   const a = $('f1').files[0], b = $('f2').files[0];
   if (!$('user').value.trim() || !$('pass').value) return $('msg').textContent = 'Enter user name and password.';
+  if (!await allowed($('user').value, $('pass').value)) return $('msg').textContent = 'Wrong user name or password.';
   if (!a || !b) return $('msg').textContent = 'Choose both Excel files.';
   try {
-    const boxes = [
-      await readExcel(a, 'No. of FIRs registered in CCTNS'),
-      await readExcel(b, 'SIDs Pending for Linking')
-    ];
-    $('reports').replaceChildren(...boxes);
+    const m = parseMaster(await readExcel(a));
+    const l = parseLinking(await readExcel(b));
+    linking = l;
+    master = m;
+    const known = Object.values(SD).flat().map(key);
+    const unknown = [...new Set(m.rows.map(r => r[m.ps]).filter(p => !known.includes(key(p))))];
+    if (unknown.length) alert('Not in any Sub Division: ' + unknown.join('; '));
+    render();
     $('msg').textContent = '';
     $('pass').value = '';
     $('login').close();
   } catch (e) {
-    $('msg').textContent = 'Could not read a file. Check that both are valid Excel files.';
+    $('msg').textContent = e.message;
   }
 };
 </script>
