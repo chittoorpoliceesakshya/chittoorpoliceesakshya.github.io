@@ -64,6 +64,7 @@ h3{text-align:center}
     <input type="file" id="f2" accept=".xlsx,.xls,.csv"></label>
   <p id="msg" role="alert"></p>
   <button class="primary" id="go">Upload &amp; Login</button>
+  <button id="clear">Delete saved data</button>
 </dialog>
 
 <script>
@@ -193,14 +194,44 @@ async function allowed(user, pass) {
   return USERS.includes([...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
 
+// Tables are saved only in this browser (IndexedDB), never sent to GitHub.
+function store(mode, action) {
+  return new Promise((ok, fail) => {
+    const open = indexedDB.open('esakshya', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('data');
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('data', mode);
+      const req = action(tx.objectStore('data'));
+      tx.oncomplete = () => { open.result.close(); ok(req.result); };
+      tx.onabort = () => fail(tx.error);
+    };
+  });
+}
+
+store('readonly', t => t.get('latest')).then(saved => {
+  if (!saved) return;
+  master = parseMaster(saved.g1);
+  linking = parseLinking(saved.g2);
+  $('asOn').value = saved.date;
+  render();
+}).catch(() => {});
+
+$('clear').onclick = async () => {
+  if (!await allowed($('user').value, $('pass').value)) return $('msg').textContent = 'Enter user name and password to delete.';
+  await store('readwrite', t => t.delete('latest'));
+  location.reload();
+};
+
 $('go').onclick = async () => {
   const a = $('f1').files[0], b = $('f2').files[0];
   if (!$('user').value.trim() || !$('pass').value) return $('msg').textContent = 'Enter user name and password.';
   if (!await allowed($('user').value, $('pass').value)) return $('msg').textContent = 'Wrong user name or password.';
   if (!a || !b) return $('msg').textContent = 'Choose both Excel files.';
   try {
-    const m = parseMaster(await readExcel(a));
-    const l = parseLinking(await readExcel(b));
+    const g1 = await readExcel(a), g2 = await readExcel(b);
+    const m = parseMaster(g1);
+    const l = parseLinking(g2);
     linking = l;
     master = m;
     const known = Object.values(SD).flat().map(key);
@@ -210,6 +241,8 @@ $('go').onclick = async () => {
     $('msg').textContent = '';
     $('pass').value = '';
     $('login').close();
+    await store('readwrite', t => t.put({g1, g2, date: $('asOn').value}, 'latest'))
+      .catch(() => alert('Tables are shown, but could not be saved in this browser.'));
   } catch (e) {
     $('msg').textContent = e.message;
   }
