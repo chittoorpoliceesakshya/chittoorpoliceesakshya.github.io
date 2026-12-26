@@ -31,6 +31,14 @@ tr:first-child td{background:#fff2cc;font-weight:700}
 .bar{max-width:1240px;margin:20px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:8px}
 .sub button{font-size:13px}.sub [aria-pressed="true"]{background:#dcebf7;font-weight:700}
 h3{text-align:center}
+.bar[hidden]{display:none}
+select,#q{display:block;margin-top:4px;max-width:220px}
+#filters{gap:8px;align-items:flex-end}#filters label{margin:0;font-size:13px}
+#tools{justify-content:flex-end}
+.cards{max-width:1240px;margin:14px auto 0;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.cards div{background:#fff;border:1px solid #d5dae3;border-radius:8px;padding:10px;font-size:11px;color:#4b566b}
+.cards b{display:block;font-size:22px;color:#17202e}
+@media print{@page{size:landscape}header,.bar,dialog{display:none}main{margin:0}.box{border:0;padding:0;overflow:visible}table{font-size:9px}}
 </style>
 </head>
 <body>
@@ -50,6 +58,19 @@ h3{text-align:center}
   <button class="tab">eSakshya SID Linking Pending FIRs</button>
 </nav>
 <nav class="bar sub" id="sub"></nav>
+<div class="bar" id="filters" hidden>
+  <button id="back">← Back</button>
+  <label>Sub-division <select id="fsd"></select></label>
+  <label>Police station <select id="fps"></select></label>
+  <label>Search <input id="q" placeholder="FIR no / section / SID"></label>
+  <button id="reset">Reset</button>
+</div>
+<div class="bar" id="tools" hidden>
+  <button id="xl">Download Excel</button>
+  <button id="xlAll">Download all reports</button>
+  <button id="print">Print / PDF</button>
+</div>
+<div class="cards" id="cards"></div>
 <main id="reports"><p>Click Admin to log in and upload the two Excel files.</p></main>
 
 <dialog id="login">
@@ -158,31 +179,86 @@ function report(i) {
   return (i - 3) % 2 ? pending(inSD(all, sd)) : abstract(inSD(all, sd));
 }
 
+const AREAS = ['Chittoor District', 'Chittoor Sub Division', 'Nagari Sub Division', 'Palamaner & Kuppam Sub Division'];
+const today = () => $('asOn').value.split('-').reverse().join('-');
+const isAbstract = () => !main && (sub === 1 || (sub > 2 && (sub - 3) % 2 === 0));
+const psCol = head => head.findIndex(c => ['ps', 'psname', 'policestation'].includes(key(c)));
+const options = (el, list) => el.replaceChildren(new Option('All', ''), ...list.map(v => new Option(v, v)));
+let shown = [];
+
+function setFilters() {
+  const sd = $('fsd').value;
+  options($('fps'), sd ? SD[sd] : Object.values(SD).flat());
+}
+function clearFilters() {
+  options($('fsd'), Object.keys(SD));
+  setFilters();
+  $('q').value = '';
+}
+
+function draw() {
+  const [head, ...rows] = main ? linkReport(sub2) : report(sub);
+  let list = rows;
+  if (!isAbstract()) {
+    const p = psCol(head), q = $('q').value.trim().toLowerCase();
+    const sd = $('fsd').value && new Set(SD[$('fsd').value].map(key));
+    const ps = key($('fps').value);
+    list = rows.filter(r => (!sd || sd.has(key(r[p]))) && (!ps || key(r[p]) === ps) && (!q || r.join(' ').toLowerCase().includes(q)));
+  }
+  shown = [head, ...list];
+  const total = isAbstract() && rows.length ? rows[rows.length - 1] : null;
+  $('cards').replaceChildren(...(total ? head.slice(2) : []).map((name, i) => {
+    const card = document.createElement('div'), n = document.createElement('b');
+    n.textContent = total[i + 2];
+    card.append(name, n);
+    return card;
+  }));
+  const box = document.createElement('section');
+  box.className = 'box';
+  const h = document.createElement('h3');
+  h.textContent = main ? AREAS[sub2] + ' eSakshya SIDs Pending for Linking FIRs ' + today()
+    : NAMES[sub] + ' (01-07-2024 to ' + today() + ') - ' + AREAS[sub < 3 ? 0 : Math.floor((sub - 3) / 2) + 1];
+  const count = document.createElement('p');
+  count.textContent = isAbstract() ? '' : list.length + ' record(s)';
+  const table = document.createElement('table');
+  shown.forEach(r => {
+    const tr = table.insertRow();
+    r.forEach(c => tr.insertCell().textContent = c);
+  });
+  box.append(h, count, table);
+  $('reports').replaceChildren(box);
+}
+
 function render() {
   document.querySelectorAll('.tab').forEach((t, n) => t.setAttribute('aria-pressed', n === main));
   $('sub').replaceChildren(...(main ? LINK : NAMES).map((name, i) => {
     const b = document.createElement('button');
     b.textContent = name;
     b.setAttribute('aria-pressed', i === (main ? sub2 : sub));
-    b.onclick = () => { if (main) sub2 = i; else sub = i; render(); };
+    b.onclick = () => { if (main) sub2 = i; else sub = i; clearFilters(); render(); };
     return b;
   }));
   if (!master) return;
-  const box = document.createElement('section');
-  box.className = 'box';
-  const h = document.createElement('h3');
-  const date = $('asOn').value.split('-').reverse().join('-');
-  const area = ['Chittoor District', 'Chittoor Sub Division', 'Nagari Sub Division', 'Palamaner & Kuppam Sub Division'][sub < 3 ? 0 : Math.floor((sub - 3) / 2) + 1];
-  const zone = ['Chittoor District', 'Chittoor Sub Division', 'Nagari Sub Division', 'Palamaner & Kuppam Sub Division'][sub2];
-  h.textContent = main ? zone + ' eSakshya SIDs Pending for Linking FIRs ' + date : NAMES[sub] + ' (01-07-2024 to ' + date + ') - ' + area;
-  const table = document.createElement('table');
-  (main ? linkReport(sub2) : report(sub)).forEach(r => {
-    const tr = table.insertRow();
-    r.forEach(c => tr.insertCell().textContent = c);
-  });
-  box.append(h, table);
-  $('reports').replaceChildren(box);
+  $('tools').hidden = false;
+  $('filters').hidden = isAbstract();
+  draw();
 }
+
+const sheetName = n => n.replace('eSakshya SIDs Not Generated Cases', 'SIDs Not Generated').replace('eSakshya_Pending Cases', 'Pending').replace('eSakshya ', '').slice(0, 31);
+function save(sheets, name) {
+  const wb = XLSX.utils.book_new();
+  sheets.forEach(([title, rows]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetName(title)));
+  XLSX.writeFile(wb, name + '.xlsx');
+}
+$('xl').onclick = () => { const n = (main ? LINK[sub2] : NAMES[sub]); save([[n, shown]], sheetName(n) + '_' + today()); };
+$('xlAll').onclick = () => save([...NAMES.map((n, i) => [n, report(i)]), ...LINK.map((n, i) => [n, linkReport(i)])], 'eSakshya_Pending Cases_Reports_' + today());
+$('print').onclick = () => window.print();
+$('fsd').onchange = () => { setFilters(); draw(); };
+$('fps').onchange = draw;
+$('q').oninput = draw;
+$('reset').onclick = () => { clearFilters(); draw(); };
+$('back').onclick = () => { main = 0; sub = 1; clearFilters(); render(); };
+clearFilters();
 document.querySelectorAll('.tab').forEach((t, i) => t.onclick = () => { main = i; render(); });
 $('asOn').onchange = render;
 render();
