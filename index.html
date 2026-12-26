@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chittoor District Police - eSakshya Reports</title>
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f4f5f9;color:#17202e}
 header{background:#14284b;color:#fff;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
@@ -36,20 +36,9 @@ select,#q{display:block;margin-top:4px;max-width:220px}
 #filters{gap:8px;align-items:flex-end}#filters label{margin:0;font-size:13px}
 #tools{justify-content:flex-end}
 .cards{max-width:1240px;margin:14px auto 0;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-.cards .metric{background:#fff;border:1px solid #d5dae3;border-radius:8px;padding:10px;font-size:11px;color:#4b566b;min-height:58px;text-align:left;cursor:pointer;transition:box-shadow .15s,transform .15s}.cards .metric:hover{box-shadow:0 2px 9px #0002;transform:translateY(-1px)}.cards .metric b{display:block;font-size:22px;color:#17202e;margin-top:3px}.cards .metric.c{background:#f2cfee}.cards .metric.d{background:#fbe2d5}.cards .metric.u{background:#daf2d0}.cards .metric.p{background:#caedfb}.cards .metric.k{background:#e2f0a8}.cards .metric.missing-ui{background:#daf2d0}.cards .metric.missing-disposed{background:#caedfb}.cards .metric.missing-ui b,.cards .metric.missing-disposed b{color:#e00000}.cards .metric[aria-pressed=true]{outline:3px solid #14284b;outline-offset:1px}.detail-back{margin:0 0 10px;background:#14284b;color:#fff;border:0}
-@media print{.cards{display:none!important}.detail-back{display:none!important}.abs thead{display:table-header-group}.report-table thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}}
-@media print{@page{size:landscape;margin:10mm}header,.bar,dialog{display:none!important}main{margin:0;max-width:none;padding:0}.box{border:0;padding:0;overflow:visible}.abs,.report-table{width:100%;border-collapse:collapse}.abs{font-size:9px}.report-table{font-size:9px}.report-table thead{display:table-header-group}.report-table th{background:#e8edf5!important;font-weight:700;border:1px solid #333;padding:5px}.report-table td{border:1px solid #555;padding:4px}.report-table thead tr:first-child th{font-size:13px;background:#fff!important;color:#b00000}.abs thead{display:table-header-group}.abs tr{break-inside:avoid;page-break-inside:avoid}}
-.abs{color:#000}
-.abs td,.abs th{border:2px solid #000;padding:6px;text-align:center}
-.abs td:nth-child(2){text-align:left}
-.abs th{background:#fff}
-.abs .title{font-size:19px}.abs .title span{color:#e00000;display:block}
-.abs .c{background:#f2cfee}.abs .d{background:#fbe2d5}.abs .u{background:#daf2d0}.abs .p{background:#caedfb}.abs .k{background:#e2f0a8}
-.abs .letters th{color:#e00000}
-.abs td.red{color:#e00000;font-weight:700}
-.abs td.full{background:#c6efce;font-weight:700}
-.abs tr.total td{font-weight:700;background:#fff2cc}
-*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cards div{background:#fff;border:1px solid #d5dae3;border-radius:8px;padding:10px;font-size:11px;color:#4b566b}
+.cards b{display:block;font-size:22px;color:#17202e}
+@media print{@page{size:landscape}header,.bar,dialog{display:none}main{margin:0}.box{border:0;padding:0;overflow:visible}table{font-size:9px}}
 </style>
 </head>
 <body>
@@ -117,7 +106,7 @@ $('closeBtn').onclick = () => $('login').close();
 
 const key = v => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
 const sids = v => String(v).match(/\d{10,}/g) || [];
-let master, linking, main = 0, sub = 0, sub2 = 0, detailMetric = null;
+let master, linking, main = 0, sub = 0, sub2 = 0;
 const LINK = ['SIDs Linking Pending FIRs', ...Object.keys(SD).map(k => k + ' SIDs PEN LINK FIR')];
 
 function parseLinking(rows) {
@@ -207,133 +196,35 @@ function clearFilters() {
   $('q').value = '';
 }
 
-const LABELS = ['S.NO', 'PS NAME', 'TOTAL FIRS', 'TOTAL SIDs CREATED', 'TOTAL UI CASES', 'FIRS HAVING SID', 'FIRS NOT HAVING SID', 'TOTAL DISPOSED CASES', 'FIRS HAVING SID', 'FIRS NOT HAVING SID', 'E SAKSHYA COMPLIANCE % (F+I)*100/C'];
-const COLORS = ['', '', 'c', 'd', 'u', 'u', 'u', 'p', 'p', 'p', 'k'];
-const absTitle = () => '(01-07-2024 to ' + today() + ') – ' + AREAS[sub < 3 ? 0 : Math.floor((sub - 3) / 2) + 1];
-
-function abstractTable(rows) {
-  const table = document.createElement('table');
-  table.className = 'abs';
-  const head = table.createTHead();
-  const cell = (tr, text, cls, col = 1, row = 1) => {
-    const th = document.createElement('th');
-    th.textContent = text;
-    th.className = cls;
-    th.colSpan = col;
-    th.rowSpan = row;
-    tr.append(th);
-    return th;
-  };
-  const title = cell(head.insertRow(), absTitle(), 'title', 11);
-  const red = document.createElement('span');
-  red.textContent = 'Abstract on eSakshya SID Creation & Compliance Status';
-  title.prepend(red);
-  const top = head.insertRow(), low = head.insertRow(), letters = head.insertRow();
-  [0, 1, 2, 3].forEach(i => cell(top, LABELS[i], COLORS[i], 1, 2));
-  cell(top, 'UI', 'u', 3);
-  cell(top, 'DISPOSED', 'p', 3);
-  cell(top, LABELS[10], 'k', 1, 2);
-  [4, 5, 6, 7, 8, 9].forEach(i => cell(low, LABELS[i], COLORS[i]));
-  letters.className = 'letters';
-  COLORS.forEach((c, i) => cell(letters, 'ABCDEFGHIJK'[i], i === 10 ? '' : c));
-  const body = table.createTBody();
-  rows.forEach(r => {
-    const tr = body.insertRow();
-    if (r[1] === 'Grand Total') tr.className = 'total';
-    r.forEach((v, i) => {
-      const td = tr.insertCell();
-      td.textContent = v;
-      if (i === 6) td.className = 'red';
-      if (i === 10 && v === '100.00%') td.className = 'full';
-    });
-  });
-  return table;
-}
-
-function abstractSheet(rows) {
-  const t = 'Abstract on eSakshya SID Creation & Compliance Status';
-  return [[t], [absTitle()],
-    [...LABELS.slice(0, 4), 'UI', '', '', 'DISPOSED', '', '', LABELS[10]],
-    ['', '', '', '', ...LABELS.slice(4, 10), ''],
-    [...'ABCDEFGHIJK'], ...rows.slice(1)];
-}
-
-const METRICS = [
-  {key:'totalFirs', label:'TOTAL FIRS', cls:'c'},
-  {key:'totalSids', label:'TOTAL SIDs CREATED', cls:'d'},
-  {key:'uiCases', label:'TOTAL UI CASES', cls:'u'},
-  {key:'uiHaving', label:'UI: FIRS HAVING SID', cls:'u'},
-  {key:'uiMissing', label:'UI: FIRS NOT HAVING SID', cls:'missing-ui'},
-  {key:'disposedCases', label:'TOTAL DISPOSED CASES', cls:'p'},
-  {key:'disposedHaving', label:'DISPOSED: FIRS HAVING SID', cls:'p'},
-  {key:'disposedMissing', label:'DISPOSED: FIRS NOT HAVING SID', cls:'missing-disposed'},
-  {key:'compliance', label:'E SAKSHYA COMPLIANCE %', cls:'k'}
-];
-function metricMatches(r, metric) {
-  const has = sids(r[master.sid]).length > 0;
-  const ui = key(r[master.ui]) === 'yes';
-  switch(metric) {
-    case 'totalFirs': case 'compliance': return true;
-    case 'totalSids': return has;
-    case 'uiCases': return ui;
-    case 'uiHaving': return ui && has;
-    case 'uiMissing': return ui && !has;
-    case 'disposedCases': return !ui;
-    case 'disposedHaving': return !ui && has;
-    case 'disposedMissing': return !ui && !has;
-    default: return true;
-  }
-}
 function draw() {
-  const abstractMode = isAbstract() && !main;
-  const detailMode = !!detailMetric && abstractMode;
   const [head, ...rows] = main ? linkReport(sub2) : report(sub);
   let list = rows;
-  if (detailMode) {
-    const scopeSD = sub > 2 ? Object.keys(SD)[Math.floor((sub - 3) / 2)] : '';
-    const sourceRows = scopeSD ? inSD(master.rows, scopeSD) : master.rows;
-    const p = master.ps, q = $('q').value.trim().toLowerCase();
-    const sd = $('fsd').value && new Set(SD[$('fsd').value].map(key));
-    const ps = key($('fps').value);
-    list = sourceRows.filter(r => metricMatches(r, detailMetric) && (!sd || sd.has(key(r[p]))) && (!ps || key(r[p]) === ps) && (!q || r.join(' ').toLowerCase().includes(q)));
-    const col = n => master.head.findIndex(c => key(c).startsWith(n));
-    shown = [['S.No.','PS','FIR Number','FIR Date','Act & Sections','eSakshya SID','Case Status','Investigation Status'], ...list.map((r,n) => [n+1,r[p],r[col('firnumber')],r[col('firdate')],r[col('actsections')],sids(r[master.sid]).join(', ') || 'Not Created',r[col('casestatus')],r[master.ui]])];
-  } else if (!abstractMode) {
+  if (!isAbstract()) {
     const p = psCol(head), q = $('q').value.trim().toLowerCase();
     const sd = $('fsd').value && new Set(SD[$('fsd').value].map(key));
     const ps = key($('fps').value);
     list = rows.filter(r => (!sd || sd.has(key(r[p]))) && (!ps || key(r[p]) === ps) && (!q || r.join(' ').toLowerCase().includes(q)));
   }
-  if (!detailMode) shown = [head, ...list];
-  const total = abstractMode && rows.length ? rows[rows.length - 1] : null;
-  $('cards').replaceChildren(...(total ? METRICS : []).map((m, i) => {
-    const card = document.createElement('button'), n = document.createElement('b');
-    card.type = 'button'; card.className = 'metric ' + m.cls;
-    card.setAttribute('aria-pressed', String(detailMode && detailMetric === m.key));
-    card.append(m.label); n.textContent = total[i + 2]; card.append(n);
-    card.title = 'Click to view matching FIR details';
-    card.onclick = () => { detailMetric = m.key; clearFilters(); render(); };
+  shown = [head, ...list];
+  const total = isAbstract() && rows.length ? rows[rows.length - 1] : null;
+  $('cards').replaceChildren(...(total ? head.slice(2) : []).map((name, i) => {
+    const card = document.createElement('div'), n = document.createElement('b');
+    n.textContent = total[i + 2];
+    card.append(name, n);
     return card;
   }));
   const box = document.createElement('section');
   box.className = 'box';
   const h = document.createElement('h3');
-  h.hidden = abstractMode && !detailMode;
-  h.textContent = detailMode ? (METRICS.find(m => m.key === detailMetric)?.label || 'FIR Details') + ' – ' + absTitle()
-    : main ? AREAS[sub2] + ' eSakshya SIDs Pending for Linking FIRs ' + today()
+  h.textContent = main ? AREAS[sub2] + ' eSakshya SIDs Pending for Linking FIRs ' + today()
     : NAMES[sub] + ' (01-07-2024 to ' + today() + ') - ' + AREAS[sub < 3 ? 0 : Math.floor((sub - 3) / 2) + 1];
   const count = document.createElement('p');
-  count.textContent = detailMode || !abstractMode ? list.length + ' record(s)' : '';
-  let table = document.createElement('table');
-  if (detailMode) {
-    const back = document.createElement('button'); back.className = 'detail-back'; back.textContent = '← Back to Abstract';
-    back.onclick = () => { detailMetric = null; clearFilters(); render(); }; box.append(back);
-    table.className = 'report-table';
-    const thead = table.createTHead(), titleRow = thead.insertRow(), titleCell = document.createElement('th'); titleCell.colSpan = shown[0].length; titleCell.textContent = h.textContent; titleRow.append(titleCell); const hr = thead.insertRow();
-    shown[0].forEach(c => { const th = document.createElement('th'); th.textContent = c; hr.append(th); });
-    const tbody = table.createTBody(); shown.slice(1).forEach(r => { const tr = tbody.insertRow(); r.forEach(c => { const td = tr.insertCell(); td.textContent = c; }); });
-  } else if (abstractMode) table = abstractTable(list);
-  else { table.className = 'report-table'; const thead=table.createTHead(), titleRow=thead.insertRow(), titleCell=document.createElement('th'); titleCell.colSpan=head.length; titleCell.textContent=h.textContent; titleRow.append(titleCell); const hr=thead.insertRow(); head.forEach(c=>{const th=document.createElement('th');th.textContent=c;hr.append(th);}); const tbody=table.createTBody(); list.forEach(r=>{const tr=tbody.insertRow();r.forEach(c=>tr.insertCell().textContent=c);}); }
+  count.textContent = isAbstract() ? '' : list.length + ' record(s)';
+  const table = document.createElement('table');
+  shown.forEach(r => {
+    const tr = table.insertRow();
+    r.forEach(c => tr.insertCell().textContent = c);
+  });
   box.append(h, count, table);
   $('reports').replaceChildren(box);
 }
@@ -344,63 +235,31 @@ function render() {
     const b = document.createElement('button');
     b.textContent = name;
     b.setAttribute('aria-pressed', i === (main ? sub2 : sub));
-    b.onclick = () => { detailMetric = null; if (main) sub2 = i; else sub = i; clearFilters(); render(); };
+    b.onclick = () => { if (main) sub2 = i; else sub = i; clearFilters(); render(); };
     return b;
   }));
   if (!master) return;
   $('tools').hidden = false;
-  $('filters').hidden = isAbstract() && !detailMetric;
+  $('filters').hidden = isAbstract();
   draw();
 }
 
 const sheetName = n => n.replace('eSakshya SIDs Not Generated Cases', 'SIDs Not Generated').replace('eSakshya_Pending Cases', 'Pending').replace('eSakshya ', '').slice(0, 31);
 function save(sheets, name) {
-  const wb = XLSX.utils.book_new(), keep = sub;
-  sheets.forEach(([title, rows, at]) => {
-    const isAbs = rows[0][1] === 'PS NAME';
-    if (at !== undefined) sub = at;
-    const ws = XLSX.utils.aoa_to_sheet(isAbs ? abstractSheet(rows) : rows);
-    if (isAbs) {
-      const m = (r1, c1, r2, c2) => ({s: {r: r1, c: c1}, e: {r: r2, c: c2}});
-      ws['!merges'] = [m(0,0,0,10), m(1,0,1,10), m(2,0,3,0), m(2,1,3,1), m(2,2,3,2), m(2,3,3,3), m(2,4,2,6), m(2,7,2,9), m(2,10,3,10)];
-      ws['!cols'] = [6, 30, 12, 14, 12, 12, 14, 14, 12, 14, 24].map(wch => ({wch}));
-      ws['!rows'] = [{hpt:26},{hpt:22},{hpt:30},{hpt:42},{hpt:24}, ...rows.map(()=>({hpt:22}))];
-      const border = {top:{style:'thin',color:{rgb:'000000'}},bottom:{style:'thin',color:{rgb:'000000'}},left:{style:'thin',color:{rgb:'000000'}},right:{style:'thin',color:{rgb:'000000'}}};
-      const fill = rgb => ({patternType:'solid',fgColor:{rgb}});
-      const styleCell = (addr, style) => { if (ws[addr]) ws[addr].s = { ...style, border, alignment:{horizontal:'center',vertical:'center',wrapText:true} }; };
-      for(let R=0;R<=rows.length+3;R++) for(let C=0;C<11;C++) {
-        const addr=XLSX.utils.encode_cell({r:R,c:C});
-        let bg = R===0 || R===1 ? 'FFFFFF' : R===2 || R===3 || R===4 ? 'FFFFFF' : 'FFFFFF';
-        if(C===2) bg='F2CFEE'; if(C===3) bg='FBE2D5'; if(C>=4&&C<=6) bg='DAF2D0'; if(C>=7&&C<=9) bg='CAEDFB'; if(C===10) bg='E2F0A8';
-        if(R===rows.length+3) bg='FFF2CC';
-        if(ws[addr]) styleCell(addr,{fill:fill(bg),font:{bold:R<=4||R===rows.length+3,color:(C===6&&R>4&&R<rows.length+4)?'E00000':'000000'}});
-      }
-      ['A1','A2'].forEach(a=>styleCell(a,{font:{bold:true,sz:14,color:a==='A1'?'E00000':'000000'},fill:fill('FFFFFF')}));
-      ws['!margins']={left:0.25,right:0.25,top:0.5,bottom:0.5,header:0.2,footer:0.2};
-      ws['!pageSetup']={orientation:'landscape',paperSize:9,fitToWidth:1,fitToHeight:0};
-    } else {
-      ws['!cols'] = rows[0].map((_,i)=>({wch:i===1?24:i===4?28:16}));
-      ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(0,rows.length-1),c:Math.max(0,rows[0].length-1)}})};
-      ws['!margins']={left:0.25,right:0.25,top:0.5,bottom:0.5,header:0.2,footer:0.2};
-      ws['!pageSetup']={orientation:'landscape',paperSize:9,fitToWidth:1,fitToHeight:0};
-      const border={top:{style:'thin',color:{rgb:'9AA5B8'}},bottom:{style:'thin',color:{rgb:'9AA5B8'}},left:{style:'thin',color:{rgb:'9AA5B8'}},right:{style:'thin',color:{rgb:'9AA5B8'}}};
-      rows.forEach((r,R)=>r.forEach((v,C)=>{const a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a])ws[a].s={border,alignment:{vertical:'center',wrapText:true},font:{bold:R===0}};}));
-    }
-    XLSX.utils.book_append_sheet(wb, ws, sheetName(title));
-  });
-  sub = keep;
+  const wb = XLSX.utils.book_new();
+  sheets.forEach(([title, rows]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetName(title)));
   XLSX.writeFile(wb, name + '.xlsx');
 }
-$('xl').onclick = () => { const n = detailMetric ? (METRICS.find(m=>m.key===detailMetric)?.label || 'FIR_Details') : (main ? LINK[sub2] : NAMES[sub]); save([[n, shown]], sheetName(n) + '_' + today()); };
-$('xlAll').onclick = () => save([...NAMES.map((n, i) => [n, report(i), i]), ...LINK.map((n, i) => [n, linkReport(i)])], 'eSakshya_Pending Cases_Reports_' + today());
+$('xl').onclick = () => { const n = (main ? LINK[sub2] : NAMES[sub]); save([[n, shown]], sheetName(n) + '_' + today()); };
+$('xlAll').onclick = () => save([...NAMES.map((n, i) => [n, report(i)]), ...LINK.map((n, i) => [n, linkReport(i)])], 'eSakshya_Pending Cases_Reports_' + today());
 $('print').onclick = () => window.print();
 $('fsd').onchange = () => { setFilters(); draw(); };
 $('fps').onchange = draw;
 $('q').oninput = draw;
 $('reset').onclick = () => { clearFilters(); draw(); };
-$('back').onclick = () => { main = 0; sub = 1; detailMetric = null; clearFilters(); render(); };
+$('back').onclick = () => { main = 0; sub = 1; clearFilters(); render(); };
 clearFilters();
-document.querySelectorAll('.tab').forEach((t, i) => t.onclick = () => { detailMetric = null; main = i; render(); });
+document.querySelectorAll('.tab').forEach((t, i) => t.onclick = () => { main = i; render(); });
 $('asOn').onchange = render;
 render();
 
